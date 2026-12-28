@@ -1,4 +1,5 @@
 mod canvas;
+mod apple;
 
 use std::{
     io::Write,
