@@ -1,3 +1,5 @@
+mod canvas;
+
 use std::{
     io::Write,
 };
@@ -29,7 +31,6 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 use zwlr_layer_shell_v1::Layer;
 use zwlr_layer_surface_v1::Anchor;
 
-// Application state.
 struct AppState {
     compositor: Option<wl_compositor::WlCompositor>,
     layer_shell: Option<zwlr_layer_shell_v1::ZwlrLayerShellV1>,
@@ -41,7 +42,6 @@ struct AppState {
     height: u32,
 }
 
-// Handle global registry events.
 impl Dispatch<wl_registry::WlRegistry, ()> for AppState {
     fn event(
         state: &mut Self,
@@ -104,7 +104,6 @@ impl Dispatch<wl_registry::WlRegistry, ()> for AppState {
     }
 }
 
-// These interfaces don't require event handling from us.
 wayland_client::delegate_noop!(
     AppState: ignore wl_compositor::WlCompositor
 );
@@ -161,7 +160,6 @@ fn draw_char(
                     }
 
                     let index = ((py as u32 * width + px as u32) * 4) as usize;
-                    // BGRA: white, fully opaque.
                     pixels[index..index + 4]
                         .copy_from_slice(&[255, 255, 255, 255]);
                 }
@@ -170,7 +168,6 @@ fn draw_char(
     }
 }
 
-// Handle events from our layer surface.
 impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()>
     for AppState
 {
@@ -188,7 +185,6 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()>
                 width,
                 height,
             } => {
-                // Acknowledge the configuration sent by KWin.
                 layer_surface.ack_configure(serial);
 
                 state.width = width;
@@ -210,14 +206,12 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ()>
 }
 
 fn main() {
-    // Connect to the Wayland compositor.
     let connection = Connection::connect_to_env()
         .expect("Failed to connect to Wayland");
 
     let mut event_queue = connection.new_event_queue();
     let qh = event_queue.handle();
 
-    // Discover and bind the required interfaces.
     let display = connection.display();
     let _registry = display.get_registry(&qh, ());
 
@@ -236,17 +230,14 @@ fn main() {
         .roundtrip(&mut state)
         .expect("Failed to discover Wayland globals");
 
-    // Retrieve the interfaces we bound.
     let compositor = state.compositor.as_ref()
         .expect("wl_compositor unavailable");
 
     let layer_shell = state.layer_shell.as_ref()
         .expect("Layer shell unavailable");
 
-    // Create a Wayland surface.
     let surface = compositor.create_surface(&qh, ());
 
-    // Assign the surface a wallpaper/background role.
     let layer_surface = layer_shell.get_layer_surface(
         &surface,
         None,
@@ -256,7 +247,6 @@ fn main() {
         (),
     );
 
-    // Stretch the surface across the entire output.
     layer_surface.set_size(0, 0);
 
     layer_surface.set_anchor(
@@ -266,41 +256,31 @@ fn main() {
             | Anchor::Right,
     );
 
-    // Don't reserve desktop space.
     layer_surface.set_exclusive_zone(-1);
 
-    // Apply the initial layer-shell configuration.
-    // This commit intentionally has no graphical buffer.
     surface.commit();
 
     println!("Waiting for KWin configuration...");
 
-    // Wait until KWin tells us the surface dimensions.
     while !state.configured {
         event_queue
             .blocking_dispatch(&mut state)
             .expect("Wayland event dispatch failed");
     }
-    // Get the dimensions assigned by KWin.
     let width = state.width;
     let height = state.height;
 
     println!("Creating {width}x{height} pixel buffer...");
 
-    // Four bytes per pixel.
     let stride = width * 4;
     let size = stride * height;
 
-    // Create a temporary file to back our shared memory.
     let mut file = tempfile::tempfile()
         .expect("Failed to create temporary file");
 
-    // Allocate the required space.
     file.set_len(size as u64)
         .expect("Failed to allocate shared memory");
 
-    // Generate a completely black image.
-    // Each pixel is BGRA: blue, green, red, alpha.
     let mut pixels = vec![0u8; size as usize];
 
     for pixel in pixels.chunks_exact_mut(4) {
@@ -350,11 +330,9 @@ fn main() {
             );
         }
     }
-    // Write the pixels into our shared-memory file.
     file.write_all(&pixels)
         .expect("Failed to write pixel data");
 
-    // Create a Wayland shared-memory pool.
     let shm = state.shm.as_ref()
         .expect("wl_shm unavailable");
 
@@ -365,7 +343,6 @@ fn main() {
         (),
     );
 
-    // Create a buffer from the pool.
     let buffer = pool.create_buffer(
         0,
         width as i32,
@@ -376,26 +353,22 @@ fn main() {
         (),
     );
 
-    // The buffer retains its pool, so we can destroy the pool object.
     pool.destroy();
 
-    // Attach the buffer to our surface.
     surface.attach(Some(&buffer), 0, 0);
 
-    // Tell KWin to display the new content.
     surface.commit();
 
-    // Keep the backing file and buffer alive.
     state.shm_file = Some(file);
     state.buffer = Some(buffer);
 
     println!("MORPH is now displaying its first image!");
 
-    // Keep the application alive to maintain the wallpaper.
+    println!("MORPH surface successfully configured!");
     loop {
         event_queue
             .blocking_dispatch(&mut state)
             .expect("Wayland event dispatch failed");
     }
-println!("MORPH surface successfully configured!");
+
 }
