@@ -1,5 +1,9 @@
 mod canvas;
 mod apple;
+mod renderer;
+
+use apple::AppleShape;
+use canvas::{Canvas, Cell};
 
 use std::{
     io::Write,
@@ -287,50 +291,58 @@ fn main() {
     for pixel in pixels.chunks_exact_mut(4) {
         pixel.copy_from_slice(&[0, 0, 0, 255]);
     }
-    let apple = [
-        "       _",
-        "     .' `.",
-        "      `-",
-        "    .-''''-.",
-        "  .'        '",
-        " /            \\",
-        "|              |",
-        "|              |",
-        " \\            /",
-        "  '.        .'",
-        "    '-....-'",
-    ];
-    let scale = 4;
-    let char_width = 8 * scale;
-    let char_height = 8 * scale;
+    const CELL_WIDTH: u32 = 8;
+    const CELL_HEIGHT: u32 = 16;
 
-    let apple_width = apple.iter()
-        .map(|line| line.len())
-        .max()
-        .unwrap() as u32 * char_width;
+    let grid_width = (width / CELL_WIDTH) as usize;
+    let grid_height = (height / CELL_HEIGHT) as usize;
 
-    let apple_height = apple.len() as u32 * char_height;
+    let mut canvas = Canvas::new(grid_width, grid_height);
+    let apple = AppleShape::new();
 
-    let start_x = (width - apple_width) / 2;
-    let start_y = (height - apple_height) / 2;
+    const APPLE_WIDTH: usize = 50;
+    const APPLE_HEIGHT: usize = 28;
 
-    for (row, line) in apple.iter().enumerate() {
-        for (col, character) in line.chars().enumerate() {
-            if character == ' ' {
+    assert!(
+        grid_width >= APPLE_WIDTH && grid_height >= APPLE_HEIGHT,
+        "Display is too small for the initial apple dimensions"
+    );
+
+    let origin_x = (grid_width - APPLE_WIDTH) / 2;
+    let origin_y = (grid_height - APPLE_HEIGHT) / 2;
+
+    renderer::render_apple(
+        &mut canvas,
+        &apple,
+        origin_x,
+        origin_y,
+        APPLE_WIDTH,
+        APPLE_HEIGHT,
+    )
+    .expect("Failed to render apple geometry");
+
+    for y in 0..grid_height {
+        for x in 0..grid_width {
+            let Some(Cell::Grapheme { text, .. }) = canvas.get(x, y) else {
                 continue;
-            }
+            };
+
+            let Some(character) = text.chars().next() else {
+                continue;
+            };
 
             draw_char(
                 &mut pixels,
                 width,
                 height,
                 character,
-                (start_x + col as u32 * char_width) as i32,
-                (start_y + row as u32 * char_height) as i32,
-                scale,
+                (x as u32 * CELL_WIDTH) as i32,
+                (y as u32 * CELL_HEIGHT + 4) as i32,
+                1,
             );
         }
     }
+
     file.write_all(&pixels)
         .expect("Failed to write pixel data");
 
