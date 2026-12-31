@@ -98,7 +98,6 @@ impl AppleShape {
     ) -> f32 {
         let dx = b[0] - a[0];
         let dy = b[1] - a[1];
-
         let length_squared = dx * dx + dy * dy;
 
         let t = if length_squared == 0.0 {

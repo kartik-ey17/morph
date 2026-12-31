@@ -311,6 +311,7 @@ fn main() {
     let origin_x = (grid_width - APPLE_WIDTH) / 2;
     let origin_y = (grid_height - APPLE_HEIGHT) / 2;
 
+    let apple_y = origin_y + 4;
     renderer::render_apple(
         &mut canvas,
         &apple,
@@ -320,6 +321,14 @@ fn main() {
         APPLE_HEIGHT,
     )
     .expect("Failed to render apple geometry");
+    canvas.draw_line(
+        origin_x + APPLE_WIDTH/2,
+        apple_y,
+        origin_x + APPLE_WIDTH/2 + 1,
+        apple_y - 6,
+        "#",
+    )
+    .expect("Failed to draw apple stem");
 
     for y in 0..grid_height {
         for x in 0..grid_width {
